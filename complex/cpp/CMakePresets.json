@@ -1,0 +1,37 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 20,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "mingw-x86",
+      "displayName": "MinGW-w64 i686 (Release)",
+      "generator": "MinGW Makefiles",
+      "binaryDir": "${sourceDir}/build/mingw-x86",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "vs2022-x86",
+      "displayName": "Visual Studio 2022 Win32",
+      "generator": "Visual Studio 17 2022",
+      "architecture": "Win32",
+      "binaryDir": "${sourceDir}/build/vs2022-x86",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "mingw-x86", "configurePreset": "mingw-x86" },
+    { "name": "vs2022-x86", "configurePreset": "vs2022-x86", "configuration": "Release" }
+  ],
+  "testPresets": [
+    { "name": "mingw-x86", "configurePreset": "mingw-x86", "output": { "outputOnFailure": true } },
+    { "name": "vs2022-x86", "configurePreset": "vs2022-x86", "configuration": "Release", "output": { "outputOnFailure": true } }
+  ]
+}

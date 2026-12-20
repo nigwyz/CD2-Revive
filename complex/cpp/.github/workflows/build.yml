@@ -1,0 +1,44 @@
+name: build
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows-x86:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (Win32, Release)
+        run: cmake -S . -B build -A Win32 -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Unit tests
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Python agent tests
+        shell: pwsh
+        run: |
+          python agent/tests/test_agent.py
+          python -m compileall -q agent/troy agent/tools agent/tests
+
+      - name: Package release
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item build/bin/Release/troy-loader.exe dist/
+          Copy-Item build/bin/Release/troy_overlay.dll dist/
+          Copy-Item settings.example.json dist/settings.example.json
+          Copy-Item -Recurse agent dist/agent
+          Copy-Item README.md dist/README.md
+          Compress-Archive -Path dist/* -DestinationPath troy-plus-win32.zip -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: troy-plus-win32
+          path: troy-plus-win32.zip

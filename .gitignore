@@ -1,0 +1,24 @@
+# build output
+**/build/
+**/dist/
+*.o
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.a
+
+# runtime / private data (never commit)
+settings.json
+troy-selftest-settings.json
+dumps/
+*.log
+**/__pycache__/
+*.pyc
+
+# IDE
+.vs/
+.vscode/
+.idea/
+CMakeUserPresets.json

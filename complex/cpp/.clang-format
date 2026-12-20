@@ -1,0 +1,11 @@
+BasedOnStyle: Google
+Language: Cpp
+ColumnLimit: 130
+IndentWidth: 4
+AccessModifierOffset: -2
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: Never
+SortIncludes: CaseSensitive
+DerivePointerAlignment: false
+PointerAlignment: Left
+NamespaceIndentation: None
