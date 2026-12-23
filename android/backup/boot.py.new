@@ -1,0 +1,91 @@
+# -*- coding: utf-8 -*-
+# CDRevive boot hook. Executed in the namespace of module `pre_init` by the
+# encrypted stub Documents/script/pre_init.nxs (see tools/stubgen.py).
+# NOTE: the release client disables builtin compile()/exec of strings; source is
+# compiled through parser.suite(src).compile(filename) instead (cdcompile below).
+#  1) runs the ORIGINAL pre_init code (decrypted marshal: orig/pre_init.bin)
+#  2) runs every Documents/cdrevive/autorun/*.py (sorted), each in its own namespace
+import sys as _cd_sys
+import os as _cd_os
+import marshal as _cd_marshal
+import traceback as _cd_tb
+import time as _cd_time
+import parser as _cd_parser
+import imp as _cd_imp
+
+CDREVIVE_DIR = _cd_os.path.abspath('Documents/cdrevive')
+
+
+def cdlog(*args):
+    try:
+        line = '[%s] %s\n' % (_cd_time.strftime('%H:%M:%S'), ' '.join(str(a) for a in args))
+        f = open(_cd_os.path.join(CDREVIVE_DIR, 'cdrevive.log'), 'a')
+        f.write(line)
+        f.close()
+    except Exception:
+        pass
+
+
+def cdcompile(src, filename, mode='exec'):
+    src = src.replace('\r\n', '\n')
+    if not src.endswith('\n'):
+        src += '\n'
+    st = _cd_parser.expr(src) if mode == 'eval' else _cd_parser.suite(src)
+    return st.compile(filename)
+
+
+def cdrun_file(path, ns):
+    code = cdcompile(open(path, 'rU').read(), path)
+    exec code in ns
+
+
+cdlog('=== boot (pre_init hijack)', _cd_sys.version.replace('\n', ' '))
+try:
+    _cd_orig = _cd_marshal.loads(open(_cd_os.path.join(CDREVIVE_DIR, 'orig', 'pre_init.bin'), 'rb').read())
+    exec _cd_orig in globals()
+    cdlog('original pre_init executed')
+except Exception:
+    cdlog('original pre_init FAILED:\n' + _cd_tb.format_exc())
+    raise
+
+cdrevive = _cd_sys.modules.get('cdrevive') or _cd_imp.new_module('cdrevive')
+cdrevive.DIR = CDREVIVE_DIR
+cdrevive.public_discord = True
+cdrevive.log = cdlog
+cdrevive.compile = cdcompile
+cdrevive.run_file = cdrun_file
+_cd_sys.modules['cdrevive'] = cdrevive
+
+if getattr(cdrevive, 'public_discord', False):
+    _cd_platform = _cd_imp.new_module('cdrevive_platform')
+    cdrun_file(_cd_os.path.join(CDREVIVE_DIR, 'platform_clock.py'), _cd_platform.__dict__)
+    _cd_sys.modules['cdrevive_platform'] = _cd_platform
+    # Gameplay input and gyroscope adapters use the same initialized bridge.
+    # Publishing only sys.modules left them on a disconnected legacy callback.
+    cdrevive.platform_clock = _cd_platform
+
+# Reviewed compatibility modules load through the same Python 2 compiler.
+for _compat_name in ('mobile_wire', 'mobile_gameplay', 'mobile_trap_wheel'):
+    _compat_module = _cd_imp.new_module('cdrevive_' + _compat_name)
+    cdrun_file(_cd_os.path.join(CDREVIVE_DIR, _compat_name + '.py'), _compat_module.__dict__)
+    _cd_sys.modules[_compat_module.__name__] = _compat_module
+
+# Build38 rejects and records scripts outside the platform's reviewed inventory.
+_CD_ALLOWED = ('90_troy.py', '05_cdrevive_options.py', '09_discord_login.py', '10_cdrevive_client.py',
+               '20_cdrevive_anticheat.py', '30_android_guard.py',
+               '32_cdrevive_server_choice.py', '33_cdrevive_shop_gift.py', '34_cdrevive_xmas_music.py')
+cdrevive.foreign_scripts = []
+_cd_auto = _cd_os.path.join(CDREVIVE_DIR, 'autorun')
+if _cd_os.path.isdir(_cd_auto):
+    for _cd_name in sorted(_cd_os.listdir(_cd_auto)):
+        if _cd_name.endswith('.py'):
+            if _cd_name not in _CD_ALLOWED:
+                cdrevive.foreign_scripts.append(_cd_name)
+                cdlog('autorun SKIPPED (not part of CDRevive Android)', _cd_name)
+                continue
+            try:
+                cdrun_file(_cd_os.path.join(_cd_auto, _cd_name),
+                           {'__name__': 'cdrevive_autorun_' + _cd_name[:-3], 'cdrevive': cdrevive})
+                cdlog('autorun ok', _cd_name)
+            except Exception:
+                cdlog('autorun FAILED', _cd_name, '\n' + _cd_tb.format_exc())
