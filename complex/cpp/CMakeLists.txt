@@ -82,6 +82,7 @@ add_library(troy_ui STATIC
   src/overlay/hooks/d3d9_hook.cpp
   src/overlay/menu/widgets.cpp
   src/overlay/menu/menu.cpp
+  src/overlay/menu/kryon_menu.cpp
   src/overlay/menu/tab_aimbot.cpp
   src/overlay/menu/tab_visuals.cpp
   src/overlay/menu/tab_radar.cpp

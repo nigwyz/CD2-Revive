@@ -73,6 +73,14 @@ bool Value::operator==(const Value& o) const {
     return false;
 }
 
+void Store::AddDefaults(const std::vector<std::pair<std::string, Value>>& defaults) {
+    for (const auto& kv : defaults) {
+        if (values_.find(kv.first) != values_.end()) continue;
+        defaults_[kv.first] = kv.second;
+        values_[kv.first] = kv.second;
+    }
+}
+
 void Store::SetDefaults(const std::vector<std::pair<std::string, Value>>& defaults) {
     values_.clear();
     defaults_.clear();

@@ -36,6 +36,8 @@ struct Value {
 class Store {
   public:
     void SetDefaults(const std::vector<std::pair<std::string, Value>>& defaults);
+    // Adds defaults for keys that do not exist yet; existing keys keep their values.
+    void AddDefaults(const std::vector<std::pair<std::string, Value>>& defaults);
     void ResetToDefaults();
 
     bool Has(const std::string& key) const;

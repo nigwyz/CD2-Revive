@@ -1,7 +1,9 @@
 #include "overlay/render/renderer.h"
 
 #include "common/log.h"
+#include "overlay/menu/kryon_menu.h"
 #include "overlay/overlay_frame.h"
+#include "overlay/state.h"
 #include "imgui.h"
 #include "imgui_impl_dx9.h"
 
@@ -24,6 +26,7 @@ void EnsureInit(IDirect3DDevice9* device) {
     io.LogFilename = nullptr;
     io.MouseDrawCursor = false;
     ImGui_ImplDX9_Init(device);
+    troy::menu::EnsureFonts();
     QueryPerformanceFrequency(&g_freq);
     QueryPerformanceCounter(&g_last);
     g_ready = true;
@@ -55,6 +58,7 @@ void OnEndScene(IDirect3DDevice9* device) {
             io.DisplaySize = ImVec2(static_cast<float>(vp.Width), static_cast<float>(vp.Height));
         }
 
+        if (troy::state::Get().menu_open) troy::menu::FeedMouse();
         ImGui_ImplDX9_NewFrame();
         ImGui::NewFrame();
         troy::overlay::DrawUiFrame();

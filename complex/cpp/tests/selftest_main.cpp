@@ -12,10 +12,12 @@
 
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <d3d9.h>
 #include <string>
 #include <thread>
+#include <vector>
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -56,6 +58,62 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcA(hwnd, msg, wp, lp);
 }
 
+bool SaveBackBuffer(IDirect3DDevice9* dev, const std::string& path) {
+    IDirect3DSurface9* bb = nullptr;
+    if (FAILED(dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &bb)) || !bb) return false;
+    D3DSURFACE_DESC desc;
+    bb->GetDesc(&desc);
+    IDirect3DSurface9* sys = nullptr;
+    bool ok = false;
+    if (SUCCEEDED(dev->CreateOffscreenPlainSurface(desc.Width, desc.Height, desc.Format, D3DPOOL_SYSTEMMEM, &sys,
+                                                   nullptr)) && sys) {
+        if (SUCCEEDED(dev->GetRenderTargetData(bb, sys))) {
+            D3DLOCKED_RECT lr;
+            if (SUCCEEDED(sys->LockRect(&lr, nullptr, D3DLOCK_READONLY))) {
+                FILE* fp = std::fopen(path.c_str(), "wb");
+                if (fp) {
+                    const int w = static_cast<int>(desc.Width), h = static_cast<int>(desc.Height);
+                    const int row_bytes = w * 3;
+                    const int pad = (4 - (row_bytes % 4)) % 4;
+                    const int data_size = (row_bytes + pad) * h;
+                    BITMAPFILEHEADER bfh;
+                    std::memset(&bfh, 0, sizeof(bfh));
+                    bfh.bfType = 0x4D42;
+                    bfh.bfOffBits = sizeof(BITMAPFILEHEADER) + sizeof(BITMAPINFOHEADER);
+                    bfh.bfSize = bfh.bfOffBits + static_cast<DWORD>(data_size);
+                    BITMAPINFOHEADER bih;
+                    std::memset(&bih, 0, sizeof(bih));
+                    bih.biSize = sizeof(bih);
+                    bih.biWidth = w;
+                    bih.biHeight = h;
+                    bih.biPlanes = 1;
+                    bih.biBitCount = 24;
+                    bih.biCompression = BI_RGB;
+                    bih.biSizeImage = static_cast<DWORD>(data_size);
+                    std::fwrite(&bfh, 1, sizeof(bfh), fp);
+                    std::fwrite(&bih, 1, sizeof(bih), fp);
+                    std::vector<unsigned char> row(static_cast<size_t>(row_bytes + pad), 0);
+                    for (int y = h - 1; y >= 0; --y) {
+                        const unsigned char* src = static_cast<const unsigned char*>(lr.pBits) + y * lr.Pitch;
+                        for (int x = 0; x < w; ++x) {
+                            row[x * 3 + 0] = src[x * 4 + 0];
+                            row[x * 3 + 1] = src[x * 4 + 1];
+                            row[x * 3 + 2] = src[x * 4 + 2];
+                        }
+                        std::fwrite(row.data(), 1, row.size(), fp);
+                    }
+                    std::fclose(fp);
+                    ok = true;
+                }
+                sys->UnlockRect();
+            }
+        }
+        sys->Release();
+    }
+    bb->Release();
+    return ok;
+}
+
 }  // namespace
 
 int main() {
@@ -72,8 +130,17 @@ int main() {
     wc.lpszClassName = "TroySelfTestWindow";
     wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
     RegisterClassExA(&wc);
+    int shot_w = 1400, shot_h = 1000;
+    if (const char* sz = std::getenv("TROY_SHOT_SIZE")) {
+        int ww = 0, hh = 0;
+        if (std::sscanf(sz, "%dx%d", &ww, &hh) == 2 && ww >= 640 && hh >= 480) {
+            shot_w = ww;
+            shot_h = hh;
+        }
+    }
     HWND hwnd = CreateWindowExA(0, wc.lpszClassName, "TROY+ selftest - synthetic agent (no client.exe)",
-                                WS_OVERLAPPEDWINDOW | WS_VISIBLE, 40, 40, 1280, 760, nullptr, nullptr, wc.hInstance, nullptr);
+                                WS_OVERLAPPEDWINDOW | WS_VISIBLE, 20, 20, shot_w + 32, shot_h + 39, nullptr, nullptr,
+                                wc.hInstance, nullptr);
     if (!hwnd) {
         std::printf("[-] CreateWindow failed\n");
         return 2;
@@ -98,8 +165,8 @@ int main() {
     pp.Windowed = TRUE;
     pp.SwapEffect = D3DSWAPEFFECT_DISCARD;
     pp.BackBufferFormat = D3DFMT_UNKNOWN;
-    pp.BackBufferWidth = 1280;
-    pp.BackBufferHeight = 720;
+    pp.BackBufferWidth = static_cast<UINT>(shot_w);
+    pp.BackBufferHeight = static_cast<UINT>(shot_h);
     pp.hDeviceWindow = hwnd;
     pp.PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
 
@@ -148,8 +215,11 @@ int main() {
     const auto t0 = std::chrono::steady_clock::now();
     bool done = false;
     MSG msg;
-    double next_menu_change = 4.0;
+    double next_menu_change = 1.0;
+    double step_start = 0.0;
     int step = 0;
+    bool shot_taken[8] = {false, false, false, false, false, false, false, false};
+    const char* shot_dir = std::getenv("TROY_SHOT_DIR");
     while (!done) {
         while (PeekMessageA(&msg, nullptr, 0, 0, PM_REMOVE)) {
             if (msg.message == WM_QUIT) done = true;
@@ -158,25 +228,27 @@ int main() {
         }
         if (done) break;
         const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-        // scripted menu showcase: closed 0-4s, AIMBOT 4-7, VISUALS 7-10, RADAR 10-13, MISC 13-16, closed 16-17
+        // scripted menu showcase: one tab every 3s (tabs 0..6), then closed
         if (elapsed >= next_menu_change) {
             ++step;
+            step_start = elapsed;
             next_menu_change += 3.0;
-            if (step == 1) overlay::SelfTestSetMenu(true, 0);
-            else if (step == 2) overlay::SelfTestSetMenu(true, 1);
-            else if (step == 3) overlay::SelfTestSetMenu(true, 2);
-            else if (step == 4) overlay::SelfTestSetMenu(true, 3);
-            else if (step == 5) overlay::SelfTestSetMenu(false, 0);
-            else if (step == 6) done = true;
+            if (step >= 1 && step <= 7) overlay::SelfTestSetMenu(true, step - 1);
+            else if (step == 8) overlay::SelfTestSetMenu(false, 0);
+            else if (step == 9) done = true;
             TROY_LOG_INFO("selftest", "scenario step %d at %.1fs (menu=%d tab=%d)", step, elapsed,
                       rt.menu_open ? 1 : 0, rt.menu_tab);
         }
-        if (elapsed > 17.5) done = true;
+        if (elapsed > 29.0) done = true;
 
         // normal game-like render pass: our EndScene detour draws the overlay inside EndScene
-        dev->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, D3DCOLOR_XRGB(28, 40, 58), 1.0f, 0);
+        dev->Clear(0, nullptr, D3DCLEAR_TARGET, D3DCOLOR_XRGB(28, 40, 58), 1.0f, 0);
         dev->BeginScene();
         dev->EndScene();
+        if (shot_dir && step >= 1 && step <= 7 && !shot_taken[step - 1] && elapsed - step_start >= 1.2) {
+            SaveBackBuffer(dev, std::string(shot_dir) + "\\tab" + std::to_string(step - 1) + ".bmp");
+            shot_taken[step - 1] = true;
+        }
         dev->Present(nullptr, nullptr, nullptr, nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(15));
     }

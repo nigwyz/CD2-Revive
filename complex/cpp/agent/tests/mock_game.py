@@ -224,7 +224,8 @@ class FakeCamera(object):
         yr = dx * ux + dy * uy + dz * uz
         f = (H * 0.5) / math.tan(math.radians(self.fov) * 0.5)
         sx = W * 0.5 + (xr / depth) * f
-        sy = H * 0.5 + (yr / depth) * f
+        # the real engine's world_to_screen returns UI coordinates measured from the TOP (y grows downward)
+        sy = H * 0.5 - (yr / depth) * f
         return (sx, sy, depth)
 
 

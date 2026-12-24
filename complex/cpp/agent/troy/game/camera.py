@@ -99,7 +99,9 @@ class CameraView(object):
                 return None
             if fx < -W or fx > 2.0 * W or sy < -H or sy > 2.0 * H:
                 return None
-            return (fx, H - sy)
+            # world_to_screen already returns UI coordinates measured from the top; snapshot_builder and
+            # the overlay expect top-origin design coordinates, so do not flip Y here.
+            return (fx, sy)
         except Exception:
             return None
 

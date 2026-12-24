@@ -12,6 +12,7 @@
 #include "overlay/features/misc/status_bar.h"
 #include "overlay/features/radar/radar.h"
 #include "overlay/input/hotkeys.h"
+#include "overlay/menu/kryon_menu.h"
 #include "overlay/menu/menu.h"
 #include "overlay/render/canvas.h"
 #include "overlay/render/style.h"
@@ -38,7 +39,9 @@ void InitCore(const std::string& module_dir, bool selftest) {
     rt.settings_path = module_dir + (selftest ? "\\troy-selftest-settings.json" : "\\settings.json");
     rt.dumps_dir = module_dir + "\\dumps";
     config::RegisterDefaults(rt.settings);
+    menu::RegisterKryonDefaults(rt.settings);
     config::LoadFile(rt.settings, rt.settings_path);
+    menu::SyncInitial(rt);
     render::UpdatePalette(rt.settings);
     rt.dumper.SetBridge(&rt.bridge);
     rt.dumper.SetOutputDir(rt.dumps_dir);
@@ -101,9 +104,6 @@ void DrawUiFrame() {
         if (config::LoadFile(s, rt.settings_path)) s.MarkDirty();
     }
 
-    if (rt.menu_open && !rt.Hidden()) {
-        menu::HandleKeys(rt);
-    }
     rt.aim_down = input::IsDown(s.GetInt("aim_hotkey", protocol::kVkXButton1));
 
     // ---- agent synchronisation ----
@@ -134,7 +134,9 @@ void DrawUiFrame() {
         features::aimbot::DrawFovCircle(rt, cv);
         features::aimbot::DrawAimStatus(rt, cv);
         features::misc::DrawStatusBar(rt, cv);
-        if (rt.menu_open) menu::Draw(rt, cv);
+#ifndef TROY_SIMPLE
+        if (rt.menu_open) menu::DrawKryon(rt);
+#endif
     }
     rt.frames++;
 }
@@ -143,7 +145,7 @@ void SelfTestSetMenu(bool open, int tab) {
     auto& rt = state::Get();
     rt.menu_open = open;
     if (tab >= 0) {
-        rt.menu_tab = tab % 4;
+        rt.menu_tab = tab % 7;
         rt.menu_idx = 0;
     }
 }
